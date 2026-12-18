@@ -129,4 +129,29 @@ class APITests(unittest.TestCase):
         self.req('/api/interview/answer',{'role_id':'invalid','question_id':0,'answer':'some content'},expected=400)
         self.req('/api/analyze',{'role_id':'custom','text':SAMPLE,'description':''},expected=400)
 
+    def test_browser_origin_and_static_types(self):
+        with self.client.open(self.url+'/') as response:
+            self.assertEqual(response.headers.get('Referrer-Policy'),'same-origin')
+        for asset,ctype in [('/styles.css','text/css'),('/app.js','application/javascript'),('/favicon.svg','image/svg+xml')]:
+            with self.client.open(self.url+asset) as response:
+                self.assertEqual(response.headers.get_content_type(),ctype)
+        for origin,site in [('null','same-origin'),('https://example.invalid','cross-site'),(self.url,'same-site')]:
+            req=urllib.request.Request(self.url+'/api/demo',data=b'{}',headers={'Content-Type':'application/json','Origin':origin,'Sec-Fetch-Site':site})
+            with self.assertRaises(urllib.error.HTTPError) as error:self.client.open(req)
+            self.assertEqual(error.exception.code,403)
+        req=urllib.request.Request(self.url+'/api/demo',data=b'{}',headers={'Content-Type':'application/json','Origin':self.url,'Sec-Fetch-Site':'same-origin'})
+        with self.client.open(req) as response:
+            self.assertEqual(response.status,200)
+            self.assertEqual(json.loads(response.read())['user']['name'],'Demo Student')
+
+    def test_pdf_docx_file_api(self):
+        self.req('/api/demo',{})
+        for suffix in ('pdf','docx'):
+            sample=Path(__file__).resolve().parents[1]/'demo'/('sample_resume.'+suffix)
+            value=base64.b64encode(sample.read_bytes()).decode()
+            extracted=self.req('/api/extract',{'filename':sample.name,'content':value})['text']
+            self.assertIn('Aarav Kulkarni',extracted)
+            result=self.req('/api/analyze',{'role_id':'frontend','text':extracted})['result']
+            self.assertEqual(result['fit'],52)
+
 if __name__=='__main__': unittest.main()
