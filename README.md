@@ -129,7 +129,7 @@ Run the unit and HTTP integration tests:
 ```powershell
 python -m unittest discover -s tests -v
 ```
-The packaged implementation passed **12 tests** in the development environment using Python 3.12. Tests cover skill boundaries, TF-IDF, custom roles, validation, upload extraction, generated PDF parsing, scoring, account registration/login, authentication, isolation, report downloads, history and deletion.
+The packaged implementation passed **14 tests** in the development environment using Python 3.12. Tests cover skill boundaries, TF-IDF, custom roles, validation, upload extraction, generated PDF parsing, scoring, account registration/login, authentication, isolation, report downloads, history and deletion.
 
 The optional Node.js test validates frontend rendering and event logic using live API responses and a DOM stub. In two terminals, start a temporary database server and run:
 ```powershell
