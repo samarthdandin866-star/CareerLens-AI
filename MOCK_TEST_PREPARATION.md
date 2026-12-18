@@ -142,7 +142,7 @@ The algorithm finds the missing skill list and maps each skill to a practical le
 The system checks whether suggested concepts appear in the answer and includes a small answer-length component. It provides practice hints, not a factual grade.
 
 **19. How did you test the project?**  
-Python unit tests verify the scoring and extraction logic. HTTP integration tests verify login, session access, uploads, history, isolation, report generation and validation. Twelve automated tests passed. A frontend logic smoke test also passed; the real-browser smoke test needs to be run on the target machine.
+Python unit tests verify the scoring and extraction logic. HTTP integration tests verify login, session access, uploads, history, isolation, report generation and validation. Fourteen automated tests passed. A frontend logic smoke test also passed; the real-browser smoke test needs to be run on the target machine.
 
 **20. What are limitations of the project?**  
 A keyword-based model may miss synonyms or context, cannot verify genuine expertise, lacks OCR and does not predict hiring. It is a local educational prototype.
