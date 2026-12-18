@@ -101,9 +101,9 @@ app.addEventListener('submit',async e=>{
    const fields=Object.fromEntries(new FormData(form));const r=await api(state.mode==='register'?'register':'login',fields);await initialize(r.user);notice('Welcome, '+r.user.name+'!');
   }else if(form.id==='analysis-form'){
    errorAt('analysis-error','');const d=state.draft,r=await api('analyze',{text:d.text,role_id:d.role,title:d.title,description:d.description});
-   state.result=r.result;await refreshHistory();renderView();document.getElementById('result-section').scrollIntoView({behavior:'smooth',block:'start'});notice('Analysis saved to your history.');
+   state.result=r.result;await refreshHistory();renderView();document.getElementById('result-section')?.scrollIntoView({behavior:'smooth',block:'start'});notice('Analysis saved to your history.');
   }else if(form.id==='answer-form'){
-   errorAt('answer-error','');const i=state.interview,index=i.index,r=await api('interview/answer',{role_id:i.role,question_id:index,answer:i.answers[index]||''});i.feedback[index]=r.feedback;await refreshHistory();renderView();notice('Practice feedback saved.');
+   errorAt('answer-error','');const i=state.interview,index=i.index,role=i.role,r=await api('interview/answer',{role_id:role,question_id:index,answer:i.answers[index]||''});if(state.interview.role===role)state.interview.feedback[index]=r.feedback;await refreshHistory();renderView();notice('Practice feedback saved.');
   }
  }catch(err){errorAt(form.id==='auth-form'?'auth-error':form.id==='analysis-form'?'analysis-error':'answer-error',err.message);notice(err.message,true);}
  finally{buttonBusy(btn,false);}
@@ -118,7 +118,7 @@ app.addEventListener('click',async e=>{
   if(action==='logout'){await api('logout',{});state.user=null;state.history=[];state.attempts=[];state.result=null;state.draft={text:'',role:'frontend',title:'',description:'',file:''};state.interview={role:'frontend',questions:[],index:0,answers:{},feedback:{}};state.view='dashboard';state.mode='login';renderAuth();}
   if(action==='sample')await sample();
   if(action==='clear'){state.draft={text:'',role:'frontend',title:'',description:'',file:''};state.result=null;renderView();}
-  if(action==='open-analysis'){const r=await api('analyses/'+id);state.result=r.result;state.draft={text:'',role:r.result.role_id,title:r.result.role_id==='custom'?r.result.role:'',description:r.result.role_id==='custom'?r.result.description:'',file:''};await switchView('analyze');document.getElementById('result-section').scrollIntoView({behavior:'smooth'});}
+  if(action==='open-analysis'){const r=await api('analyses/'+id);state.result=r.result;state.draft={text:'',role:r.result.role_id,title:r.result.role_id==='custom'?r.result.role:'',description:r.result.role_id==='custom'?r.result.description:'',file:''};await switchView('analyze');document.getElementById('result-section')?.scrollIntoView({behavior:'smooth'});}
   if(action==='practice-result'){state.interview.role=state.result.role_id;state.interview.questions=[];await switchView('interview');}
   if(action==='question'){state.interview.index=id;renderView();}
   if(action==='next-question'){state.interview.index=Math.min(state.interview.index+1,state.interview.questions.length-1);renderView();}
