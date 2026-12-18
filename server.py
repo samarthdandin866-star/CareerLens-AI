@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body,(dict,list)): body=json.dumps(body,ensure_ascii=False).encode('utf-8')
         elif isinstance(body,str): body=body.encode('utf-8')
         self.send_response(status); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(body)))
-        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('X-Frame-Options','DENY')
+        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','same-origin'); self.send_header('X-Frame-Options','DENY')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         if cookie is not None: self.send_header('Set-Cookie',cookie)
         if extra:
@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         return data
     def local_origin(self):
         origin=self.headers.get('Origin'); host=self.headers.get('Host','')
-        return not origin or origin in (f'http://{host}', f'https://{host}')
+        return (not origin or origin in (f'http://{host}', f'https://{host}')) and self.headers.get('Sec-Fetch-Site') not in ('cross-site','same-site')
     def issue_session(self,uid):
         token=self.db.session(uid); user=self.db.user(token)
         self.respond(200,{'user':user},cookie='cl_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800')
@@ -148,7 +148,8 @@ class Handler(BaseHTTPRequestHandler):
         path=urlparse(self.path).path
         if path in ('/','/index.html','/app.js','/styles.css','/favicon.svg'):
             filename='index.html' if path=='/' else path[1:]; f=BASE/'static'/filename
-            self.respond(200,f.read_bytes(), (mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html','.css','.js') else '')); return
+            types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.svg':'image/svg+xml'}
+            self.respond(200,f.read_bytes(),types.get(f.suffix,'application/octet-stream')); return
         if path=='/api/health': self.respond(200,{'status':'ok'}); return
         user=self.db.user(self.cookie())
         if path=='/api/me': self.respond(200,{'user':user}); return
@@ -170,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self.error(404,'Not found.')
     def do_POST(self):
         try:
-            if not self.local_origin(): self.error(403,'Origin not allowed.'); return
+            if not self.local_origin(): self.error(403,'Request blocked. Reload the local application and retry.'); return
             self.post_route(self.payload())
         except (ValueError,TypeError) as e: self.error(400,str(e))
         except sqlite3.IntegrityError: self.error(409,'An account with that email already exists.')
