@@ -1,0 +1,20 @@
+Aarav Kulkarni
+BCA Student | Aspiring Software Developer
+Email: aarav.student@example.com | Phone: +91 90000 00000
+
+EDUCATION
+Bachelor of Computer Applications (BCA), Example College, Karnataka
+2024–2027 | Coursework: Database Management, Computer Networks, Software Engineering
+
+TECHNICAL SKILLS
+Python, Java, HTML, CSS, JavaScript, SQL, SQLite, Git, OOP, Data Structures, Testing, Communication
+
+PROJECTS
+Student Attendance Tracker
+Built a Python and SQLite application to store attendance records and calculate attendance percentages. Implemented CRUD operations and validated user input. Created 12 tests for core functions.
+
+Personal Portfolio
+Developed a responsive website with HTML, CSS and JavaScript to showcase academic projects. Used Git for version control and published project updates.
+
+ACHIEVEMENTS
+Completed a team mini-project and presented the application to classmates. Improved the attendance reporting process using structured database queries.

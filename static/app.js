@@ -1,0 +1,128 @@
+'use strict';
+const app=document.getElementById('app'), toastBox=document.getElementById('toast');
+const state={user:null,mode:'login',view:'dashboard',roles:[],history:[],attempts:[],draft:{text:'',role:'frontend',title:'',description:'',file:''},result:null,interview:{role:'frontend',questions:[],index:0,answers:{},feedback:{}},loading:false};
+let toastTimer;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=n=>Math.min(100,Math.max(0,Number(n)||0));
+const date=s=>new Date(s).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+const tags=(list,type='')=>list.length?'<div class="tags">'+list.map(s=>'<span class="tag '+type+'">'+esc(s)+'</span>').join('')+'</div>':'<p class="hint">None detected.</p>';
+function notice(text,error=false){toastBox.textContent=text;toastBox.className='show'+(error?' failure':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastBox.className='',3500);}
+async function api(path,data){
+ const opts=data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
+ const response=await fetch('/api/'+path,opts);
+ let result;try{result=await response.json();}catch{throw new Error('Unable to read the server response. Please restart the app.');}
+ if(!response.ok)throw new Error(result.error||'Request failed.');return result;
+}
+const navItems=[['dashboard','▦','Overview'],['analyze','▤','Resume analysis'],['interview','◉','Interview practice'],['history','◷','History']];
+function brand(){return '<div class="brand"><img src="/favicon.svg" alt=""><div>CareerLens <small>STUDENT CAREER TOOLKIT</small></div></div>';}
+function renderAuth(){
+ let register=state.mode==='register';
+ app.innerHTML='<section class="auth-layout"><div class="auth-info">'+brand()+'<div><h1>A clearer path to your next role.</h1><p class="intro">Understand your resume, find skills to work on, and practise interviews before applying for internships or placements.</p><div class="auth-preview"><div class="preview-label"><span>YOUR CAREER WORKSPACE</span><span>Resume → Role</span></div><div style="margin:15px 0"><strong>Resume analysis</strong><p class="hint">Compare your skills to a selected job description.</p></div><div class="divider"></div><div class="activity-row"><div><strong>Find skill gaps</strong><small>Build a focused learning plan</small></div></div><div class="activity-row"><div><strong>Practise interviews</strong><small>Review suggested concepts</small></div></div></div></div><div class="auth-footer">Academic project · Local data storage · No paid API</div></div><div class="auth-panel"><form class="auth-form" id="auth-form"><p class="eyebrow">CareerLens account</p><h1>'+(register?'Create an account':'Welcome back')+'</h1><p class="muted">'+(register?'Start your personal placement preparation.':'Sign in to view your personal workspace.')+'</p>'+(register?'<label for="name">Full name</label><input class="input" id="name" name="name" placeholder="Your name" minlength="2" maxlength="80" required autocomplete="name">':'')+'<label for="email">Email address</label><input id="email" class="input" type="email" name="email" placeholder="you@example.com" required autocomplete="email"><label for="password">Password</label><input id="password" class="input" type="password" name="password" placeholder="'+(register?'At least 8 characters':'Enter your password')+'" '+(register?'minlength="8"':'')+' maxlength="128" required autocomplete="'+(register?'new-password':'current-password')+'"><div id="auth-error" class="error" role="alert"></div><button class="btn full" type="submit">'+(register?'Create account':'Sign in')+'</button><p class="switch">'+(register?'Already have an account?':'New to CareerLens?')+' <button class="btn text small" type="button" data-action="switch-auth">'+(register?'Sign in':'Create account')+'</button></p><div class="or-divider">OR</div><button class="btn secondary full" type="button" data-action="demo">Try the demo workspace</button><p class="hint" style="text-align:center;margin-top:12px">The demo uses an isolated demo account. No personal email is needed.</p></form></div></section>';
+}
+function renderShell(){
+ const name=state.user.name, first=name.trim().slice(0,1).toUpperCase(), active=navItems.find(n=>n[0]===state.view);
+ app.innerHTML='<div class="shell"><aside class="sidebar">'+brand()+'<div class="side-label">Workspace</div><nav class="nav" aria-label="Main navigation">'+navItems.map(([id,icon,label])=>'<button class="'+(state.view===id?'active':'')+'" data-view="'+id+'" '+(state.view===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'</nav><div class="side-bottom"><div class="profile"><div class="avatar">'+esc(first)+'</div><div style="min-width:0"><strong>'+esc(name)+'</strong><small>'+(state.user.guest?'Demo account':'Student account')+'</small></div></div><button class="logout" data-action="logout">Sign out ↗</button></div></aside><section class="main"><header class="topbar"><span class="topbar-title">'+esc(active[2])+'</span><span class="status"><span class="status-dot"></span> Local workspace</span></header><div class="content" id="content"></div></section></div>';
+ renderView();
+}
+const head=(title,subtitle,button='')=>'<div class="page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(subtitle)+'</p></div>'+button+'</div>';
+const cardHead=(title,description='')=>'<div class="card-head"><div><h2>'+esc(title)+'</h2>'+(description?'<p>'+esc(description)+'</p>':'')+'</div></div>';
+const empty=(text,button='')=>'<div class="empty"><div class="empty-mark" aria-hidden="true">▤</div><p>'+esc(text)+'</p>'+button+'</div>';
+const bar=(label,value,alt=false)=>'<div class="chart-row"><div class="chart-label"><span>'+esc(label)+'</span><strong>'+pct(value)+'%</strong></div><div class="bar '+(alt?'alt':'')+'"><span style="width:'+pct(value)+'%"></span></div></div>';
+function dashboard(){
+ const history=state.history, attempts=state.attempts, latest=history[0], average=attempts.length?Math.round(attempts.reduce((a,x)=>a+x.score,0)/attempts.length):null;
+ return head('Hello, '+state.user.name.split(' ')[0]+'!','Keep track of your placement preparation.','<button class="btn" data-view="analyze">+ New analysis</button>')+
+ '<section class="hero"><div><p class="eyebrow">Get started</p><h2>Prepare for the role you want.</h2><p>Compare your resume against a target job, work through missing skills, and practise common interview questions.</p><div class="actions"><button class="btn" data-view="analyze">Analyze resume</button><button class="btn secondary" data-action="sample">Try a sample resume</button></div></div><div class="hero-card"><div class="muted small">Latest job fit</div><div class="stat">'+(latest?latest.fit+'%':'—')+'</div>'+(latest?'<div class="mini-bar"><span style="width:'+pct(latest.fit)+'%"></span></div><p class="hint">'+esc(latest.role)+'</p>':'<p class="hint">Run your first analysis</p>')+'</div></section>'+
+ '<div class="stats"><div class="card stat-card"><div class="name">Resume analyses</div><div class="stat-value">'+history.length+'</div><div class="hint">Saved in your history</div></div><div class="card stat-card"><div class="name">Latest resume checklist</div><div class="stat-value">'+(latest?latest.ats+'/100':'—')+'</div><div class="hint">Resume structure and evidence</div></div><div class="card stat-card"><div class="name">Interview practice</div><div class="stat-value">'+attempts.length+'</div><div class="hint">'+(average===null?'Questions answered':average+'% average keyword score')+'</div></div></div>'+
+ '<div class="grid2"><section class="card">'+cardHead('Recent analyses','Open a previous result or download its report.')+(history.length?history.slice(0,5).map(h=>'<div class="activity-row"><div><div class="activity-title">'+esc(h.role)+'</div><small>'+esc(date(h.created))+'</small></div><div class="actions"><span class="score-pill">'+h.fit+'%</span><button class="btn text small" data-action="open-analysis" data-id="'+h.id+'">View</button></div></div>').join(''):empty('Your analyses will appear here.','<button class="btn secondary small" data-view="analyze">Start an analysis</button>'))+'</section><section class="card">'+cardHead('Job-fit trend','Your five most recent matching scores.')+(history.length?history.slice(0,5).reverse().map(h=>bar(h.role,h.fit)).join(''):empty('Analyze a resume to see your scores.'))+'</section></div>'+
+ '<section class="card">'+cardHead('Interview practice','Build confidence by working through technical and behavioral questions.')+(attempts.length?attempts.slice(0,3).map(a=>'<div class="activity-row"><div><div class="activity-title">'+esc(a.question)+'</div><small>'+esc(a.role)+'</small></div><span class="score-pill">'+a.score+'%</span></div>').join(''):'<p class="muted small">Choose a role and answer practice questions. You will receive keyword-based feedback.</p>')+'<button class="btn secondary small mt" data-view="interview">Start practising</button></section>';
+}
+function roleOptions(selected){return state.roles.map(r=>'<option value="'+esc(r.id)+'" '+(selected===r.id?'selected':'')+'>'+esc(r.title)+'</option>').join('')+'<option value="custom" '+(selected==='custom'?'selected':'')+'>Custom job description</option>';}
+function analyzeView(){
+ const d=state.draft, role=state.roles.find(r=>r.id===d.role);
+ return head('Resume analysis','Upload a resume and compare it to a target role.')+
+ '<form id="analysis-form"><div class="grid2"><section class="card">'+cardHead('1. Your resume','Upload a file or paste the resume text below.')+'<div class="upload"><strong>Choose a resume file</strong><p>PDF, DOCX or TXT · up to 5 MB</p><input id="resume-file" type="file" accept=".pdf,.docx,.txt"><label class="btn secondary small" for="resume-file">Browse files</label><div class="selected-file" id="file-status">'+esc(d.file)+'</div></div><div class="field"><div class="field-head"><label for="resume-text">Resume text</label><button class="btn text small" data-action="sample" type="button">Load sample</button></div><textarea id="resume-text" class="resume" placeholder="Paste your resume here…" maxlength="50000" required minlength="30">'+esc(d.text)+'</textarea><p class="hint">Text is processed locally. Raw resume text is not saved to your history.</p></div></section><section class="card">'+cardHead('2. Target role','Choose the role you want to compare against.')+'<div class="field"><label for="role-select">Job role</label><select id="role-select">'+roleOptions(d.role)+'</select></div><div id="role-detail">'+(d.role==='custom'?'<div class="field"><label for="job-title">Job title (optional)</label><input id="job-title" class="input" value="'+esc(d.title)+'" maxlength="100" placeholder="e.g. Backend Intern"></div><div class="field"><label for="job-description">Job description</label><textarea id="job-description" placeholder="Paste requirements from a job posting…" maxlength="15000" minlength="30" required>'+esc(d.description)+'</textarea></div>':role?'<div class="role-preview">'+esc(role.description)+'</div><h3>Skills in this profile</h3>'+tags(role.skills,'neutral'):'')+'</div><div class="form-note">Job fit is based on skill matching and TF-IDF text similarity. The resume checklist is a separate educational estimate, not an employer ATS score.</div><div id="analysis-error" class="error" role="alert"></div><div class="actions mt"><button class="btn" id="analyze-btn" type="submit">Analyze resume</button><button class="btn secondary" data-action="clear" type="button">Clear</button></div></section></div></form>'+(state.result?results(state.result):'');
+}
+function ring(n){return '<div class="ring" style="--score:'+pct(n)+'"><div class="inner"><strong>'+pct(n)+'</strong><small>out of 100</small></div></div>';}
+function results(r){
+ const checks=r.checks.map(c=>'<div class="check-row"><div class="check-mark '+(c.passed?'':'no')+'">'+(c.passed?'✓':'!')+'</div><div class="text"><strong>'+esc(c.label)+'</strong><p>'+esc(c.passed?'Detected in your resume.':c.tip)+'</p></div><span class="points">'+(c.passed?c.points:0)+'/'+c.points+'</span></div>').join('');
+ return '<section id="result-section"><div class="result-head"><div><h2>Analysis results</h2><p class="muted small">'+esc(r.role)+' · '+esc(date(r.created))+' · '+r.word_count+' words</p></div><div class="actions"><a class="btn secondary" href="/api/analyses/'+r.id+'/report" download>Download PDF report ↓</a><button class="btn" data-action="practice-result">Practise interview</button></div></div>'+
+ '<div class="grid-even"><div class="card">'+cardHead('Estimated job fit','Based on target-role skill coverage and text similarity.')+'<div class="score-summary">'+ring(r.fit)+'<div class="score-copy"><strong>'+esc(r.formula)+'</strong><p>'+(r.coverage===null?'No recognizable catalog skills in this job description.':r.matched.length+' of '+(r.matched.length+r.missing.length)+' target skills detected.')+'</p></div></div>'+(r.coverage===null?'<div class="notice">No catalog skills recognized; use a more detailed technical job description for skill-gap results.</div>':bar('Skill coverage',r.coverage))+bar('TF-IDF text similarity',r.similarity,true)+'</div><div class="card">'+cardHead('Resume checklist','Six structural and content checks.')+'<div class="score-summary">'+ring(r.ats)+'<div class="score-copy"><strong>'+r.checks.filter(c=>c.passed).length+' of '+r.checks.length+' checks passed</strong><p>Improve the items in the checklist below.</p></div></div>'+bar('Checklist points',r.ats)+'</div></div>'+
+ '<div class="grid-even"><section class="card">'+cardHead('Skill match','Terms recognized in both your resume and the target role.')+'<h3>Matched skills ('+r.matched.length+')</h3>'+tags(r.matched)+'<div class="divider"></div><h3>Skills to learn ('+r.missing.length+')</h3>'+tags(r.missing,'missing')+'<div class="divider"></div><h3>All recognized resume skills ('+r.skills.length+')</h3>'+tags(r.skills,'neutral')+'</section><section class="card">'+cardHead('Resume improvements','Review each checklist item.')+checks+'</section></div><section class="card">'+cardHead('Suggested learning plan','Focus on up to two missing skills per week. These are suggested study tasks, not a guarantee of proficiency.')+(r.roadmap.length?r.roadmap.map(s=>'<div class="roadmap-item"><span class="week">Week '+s.week+'</span><div><h3>'+esc(s.skill)+'</h3><p>'+esc(s.task)+'</p></div></div>').join(''):empty('No missing catalog skills were detected. Build projects and practise interviews.'))+'</section></section>';
+}
+function interviewView(){
+ const i=state.interview,q=i.questions[i.index], f=i.feedback[i.index];
+ return head('Interview practice','Practise role-specific technical and behavioral questions.')+'<div class="grid2"><section class="card">'+cardHead('Practice session','Five questions for each role.')+'<div class="field"><label for="interview-role">Choose a role</label><select id="interview-role">'+roleOptions(i.role)+'</select></div>'+(q?'<div class="question-tabs" aria-label="Interview questions">'+i.questions.map((x,j)=>'<button type="button" data-action="question" data-id="'+j+'" class="'+(i.index===j?'active':'')+'" '+(i.index===j?'aria-current="step"':'')+'>'+(j+1)+(i.feedback[j]?' ✓':'')+'</button>').join('')+'</div><p class="eyebrow">'+esc(q.type)+' · Question '+(i.index+1)+' of '+i.questions.length+'</p><h3 class="question-text">'+esc(q.question)+'</h3><form id="answer-form"><div class="field"><label for="answer">Your answer</label><textarea id="answer" rows="7" maxlength="5000" minlength="10" required placeholder="Explain your answer in your own words…">'+esc(i.answers[i.index]||'')+'</textarea></div><div id="answer-error" class="error" role="alert"></div><div class="actions"><button class="btn" type="submit">Get feedback</button>'+(i.index<i.questions.length-1?'<button type="button" class="btn secondary" data-action="next-question">Next question →</button>':'<button type="button" class="btn secondary" data-view="history">View history</button>')+'</div></form>':'<p class="loading">Loading questions…</p>')+(f?'<div class="feedback"><h3>Practice feedback · '+f.score+'/100</h3>'+bar('Keyword and answer-length score',f.score)+'<h3>Concepts mentioned</h3>'+tags(f.matched)+'<h3 class="mt">Concepts to consider</h3>'+tags(f.missing,'missing')+'<p class="mt">'+esc(f.suggestion)+'</p><p class="hint">'+esc(f.disclaimer)+'</p></div>':'')+'</section><section class="card">'+cardHead('How to prepare','Make your answers specific and understandable.')+'<div class="activity-row"><div><h3>Technical questions</h3><p class="hint">Define the concept, explain how it works, and give a practical example.</p></div></div><div class="activity-row"><div><h3>Behavioral questions</h3><p class="hint">Use Situation, Task, Action and Result (STAR).</p></div></div><div class="activity-row"><div><h3>Review your feedback</h3><p class="hint">Feedback checks keywords and answer length; it cannot judge factual accuracy.</p></div></div><div class="form-note">Answers are processed locally. Your practice feedback is saved in history; raw answers are not stored.</div></section></div>';
+}
+function historyView(){
+ const h=state.history,a=state.attempts;
+ return head('History','Review your saved analyses and interview practice.')+
+ '<section class="card">'+cardHead('Resume analyses',h.length+' saved analyses')+(h.length?'<div class="table-wrap"><table class="table"><thead><tr><th>Role</th><th>Date</th><th>Job fit</th><th>Checklist</th><th>Actions</th></tr></thead><tbody>'+h.map(r=>'<tr><td><strong>'+esc(r.role)+'</strong></td><td>'+esc(date(r.created))+'</td><td><span class="score-pill">'+r.fit+'%</span></td><td>'+r.ats+'/100</td><td class="actions-cell"><button class="btn secondary small" data-action="open-analysis" data-id="'+r.id+'">View</button><a class="btn text small" href="/api/analyses/'+r.id+'/report" download>PDF</a><button class="btn danger small" data-action="delete" data-kind="analysis" data-id="'+r.id+'">Delete</button></td></tr>').join('')+'</tbody></table></div>':empty('No saved analyses yet.','<button class="btn secondary small" data-view="analyze">Analyze a resume</button>'))+'</section>'+
+ '<section class="card section-gap">'+cardHead('Interview attempts',a.length+' saved answers')+(a.length?'<div class="table-wrap"><table class="table"><thead><tr><th>Question</th><th>Role</th><th>Score</th><th>Date</th><th>Action</th></tr></thead><tbody>'+a.map(r=>'<tr><td style="white-space:normal;min-width:180px"><strong>'+esc(r.question)+'</strong><br><span class="hint">Review: '+esc(r.missing.join(', ')||'All suggested concepts mentioned')+'</span></td><td>'+esc(r.role)+'</td><td><span class="score-pill">'+r.score+'%</span></td><td>'+esc(date(r.created))+'</td><td><button class="btn danger small" data-action="delete" data-kind="attempt" data-id="'+r.id+'">Delete</button></td></tr>').join('')+'</tbody></table></div>':empty('No interview attempts yet.','<button class="btn secondary small" data-view="interview">Practise questions</button>'))+'</section>';
+}
+function renderView(){
+ const content=document.getElementById('content');if(!content)return;
+ content.innerHTML=({dashboard,analyze:analyzeView,interview:interviewView,history:historyView}[state.view])();
+}
+async function refreshHistory(){const r=await api('history');state.history=r.history;state.attempts=r.attempts;}
+async function initialize(user){state.user=user;const [roles]=await Promise.all([api('roles'),refreshHistory()]);state.roles=roles.roles;renderShell();}
+async function switchView(view){state.view=view;renderShell();window.scrollTo(0,0);if(view==='interview'&&!state.interview.questions.length)await loadQuestions();}
+async function loadQuestions(){
+ const i=state.interview, role=i.role; i.questions=[];i.index=0;i.answers={};i.feedback={};renderView();
+ try{const r=await api('interview/'+role);if(state.interview.role!==role)return;i.questions=r.questions;if(state.view==='interview')renderView();}
+ catch(e){notice(e.message,true);}
+}
+async function sample(){
+ const r=await api('sample');state.draft.text=r.text;state.draft.file='Sample resume (fictional)';state.result=null;await switchView('analyze');notice('Sample resume loaded. Choose a role and analyze.');
+}
+function buttonBusy(btn,busy){if(!btn)return;if(busy){btn.dataset.label=btn.textContent;btn.textContent='Please wait…';btn.disabled=true;}else{btn.textContent=btn.dataset.label||btn.textContent;btn.disabled=false;}}
+function errorAt(id,msg){const e=document.getElementById(id);if(e)e.textContent=msg;}
+app.addEventListener('input',e=>{
+ const id=e.target.id,v=e.target.value;
+ if(id==='resume-text')state.draft.text=v;if(id==='job-title')state.draft.title=v;if(id==='job-description')state.draft.description=v;
+ if(id==='answer')state.interview.answers[state.interview.index]=v;
+});
+app.addEventListener('change',async e=>{
+ try{
+  if(e.target.id==='role-select'){state.draft.role=e.target.value;renderView();}
+  if(e.target.id==='interview-role'){state.interview.role=e.target.value;await loadQuestions();}
+  if(e.target.id==='resume-file'){
+   const file=e.target.files[0];if(!file)return;
+   if(file.size>5*1024*1024){notice('Choose a file smaller than 5 MB.',true);e.target.value='';return;}
+   const status=document.getElementById('file-status'), btn=document.getElementById('analyze-btn');status.textContent='Extracting '+file.name+'…';buttonBusy(btn,true);
+   try{const content=await new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('Could not read this file.'));reader.readAsDataURL(file);});const r=await api('extract',{filename:file.name,content});state.draft.text=r.text;state.draft.file=file.name;state.result=null;renderView();notice('Resume text extracted. Review it before analyzing.');}
+   catch(err){status.textContent='Upload failed. Paste text or choose another file.';notice(err.message,true);buttonBusy(btn,false);}
+  }
+ }catch(err){notice(err.message,true);}
+});
+app.addEventListener('submit',async e=>{
+ e.preventDefault();const form=e.target, btn=form.querySelector('button[type=submit]');buttonBusy(btn,true);
+ try{
+  if(form.id==='auth-form'){
+   const fields=Object.fromEntries(new FormData(form));const r=await api(state.mode==='register'?'register':'login',fields);await initialize(r.user);notice('Welcome, '+r.user.name+'!');
+  }else if(form.id==='analysis-form'){
+   errorAt('analysis-error','');const d=state.draft,r=await api('analyze',{text:d.text,role_id:d.role,title:d.title,description:d.description});
+   state.result=r.result;await refreshHistory();renderView();document.getElementById('result-section').scrollIntoView({behavior:'smooth',block:'start'});notice('Analysis saved to your history.');
+  }else if(form.id==='answer-form'){
+   errorAt('answer-error','');const i=state.interview,index=i.index,r=await api('interview/answer',{role_id:i.role,question_id:index,answer:i.answers[index]||''});i.feedback[index]=r.feedback;await refreshHistory();renderView();notice('Practice feedback saved.');
+  }
+ }catch(err){errorAt(form.id==='auth-form'?'auth-error':form.id==='analysis-form'?'analysis-error':'answer-error',err.message);notice(err.message,true);}
+ finally{buttonBusy(btn,false);}
+});
+app.addEventListener('click',async e=>{
+ const btn=e.target.closest('button[data-action],button[data-view]');if(!btn)return;
+ const action=btn.dataset.action,id=Number(btn.dataset.id);
+ try{
+  if(btn.dataset.view){await switchView(btn.dataset.view);return;}
+  if(action==='switch-auth'){state.mode=state.mode==='login'?'register':'login';renderAuth();}
+  if(action==='demo'){buttonBusy(btn,true);try{const r=await api('demo',{});await initialize(r.user);notice('Demo workspace ready.');}finally{buttonBusy(btn,false);}}
+  if(action==='logout'){await api('logout',{});state.user=null;state.history=[];state.attempts=[];state.result=null;state.draft={text:'',role:'frontend',title:'',description:'',file:''};state.interview={role:'frontend',questions:[],index:0,answers:{},feedback:{}};state.view='dashboard';state.mode='login';renderAuth();}
+  if(action==='sample')await sample();
+  if(action==='clear'){state.draft={text:'',role:'frontend',title:'',description:'',file:''};state.result=null;renderView();}
+  if(action==='open-analysis'){const r=await api('analyses/'+id);state.result=r.result;state.draft={text:'',role:r.result.role_id,title:r.result.role_id==='custom'?r.result.role:'',description:r.result.role_id==='custom'?r.result.description:'',file:''};await switchView('analyze');document.getElementById('result-section').scrollIntoView({behavior:'smooth'});}
+  if(action==='practice-result'){state.interview.role=state.result.role_id;state.interview.questions=[];await switchView('interview');}
+  if(action==='question'){state.interview.index=id;renderView();}
+  if(action==='next-question'){state.interview.index=Math.min(state.interview.index+1,state.interview.questions.length-1);renderView();}
+  if(action==='delete'){if(!confirm('Delete this saved item? This cannot be undone.'))return;await api('history/delete',{id,kind:btn.dataset.kind});if(btn.dataset.kind==='analysis'&&state.result?.id===id)state.result=null;await refreshHistory();renderView();notice('Saved item deleted.');}
+ }catch(err){notice(err.message,true);buttonBusy(btn,false);}
+});
+(async()=>{try{const data=await api('me');if(data.user)await initialize(data.user);else renderAuth();}catch(e){renderAuth();notice('Could not connect to local server: '+e.message,true);}})();

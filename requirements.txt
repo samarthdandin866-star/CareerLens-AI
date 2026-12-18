@@ -1,0 +1,3 @@
+# No pip installation is required to run CareerLens AI.
+# Python 3.10+ standard library and the bundled pypdf package are used.
+# Optional for the browser smoke test only: playwright

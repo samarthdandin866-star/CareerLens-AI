@@ -1,0 +1,41 @@
+CAREERLENS AI - START HERE
+========================
+
+1. Extract the entire ZIP file. Do not run it from inside the ZIP.
+2. Open the CareerLens_AI folder in VS Code.
+3. Ensure you have Python 3.10 or later installed.
+4. Open Terminal > New Terminal.
+5. Run:
+
+       python server.py
+
+   If Windows cannot find python, run:
+
+       py -3 server.py
+
+   Or double-click run.bat.
+
+6. The browser should open http://127.0.0.1:8000
+   If not, type that address into your browser.
+7. Click "Try the demo workspace".
+8. Click "Try a sample resume".
+9. Select Frontend Developer and click Analyze resume.
+10. Show the matching score, missing skills, checklist and roadmap.
+11. Click Download PDF report, then Practise interview.
+12. Answer a question and show the feedback and history.
+
+For your mock test:
+- Read MOCK_TEST_PREPARATION.md (presentation flow, viva questions, algorithm).
+- Read README.md for the project architecture, setup and limitations.
+- Run: python -m unittest discover -s tests -v
+- Keep the terminal running during your demonstration.
+
+No paid APIs, Node.js or pip install are required.
+The included pypdf reader works offline for text-based PDFs.
+The database folder is created automatically on launch.
+
+If port 8000 is already occupied, run:
+       python server.py --port 8001
+and open http://127.0.0.1:8001
+
+To stop: press Ctrl+C in the terminal.
